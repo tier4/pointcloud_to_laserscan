@@ -56,7 +56,7 @@
 #else
 #include "tf2_sensor_msgs/tf2_sensor_msgs.hpp"
 #endif
-#include "tf2_ros/create_timer_ros.h"
+#include "tf2_ros/create_timer_ros.hpp"
 
 namespace
 {
@@ -117,6 +117,16 @@ visualization_msgs::msg::MarkerArray createStixelMarkerArray(
     stixel_output.markers.push_back(marker);
   }
   return stixel_output;
+}
+
+// message_filters on ROS 2 Lyrical and later takes rclcpp::QoS, and removed subscriber.h.
+auto to_message_filters_qos(const rclcpp::QoS & qos)
+{
+#if __has_include(<message_filters/subscriber.h>)
+  return qos.get_rmw_qos_profile();
+#else
+  return qos;
+#endif
 }
 }  // namespace
 
@@ -194,7 +204,7 @@ void PointCloudToLaserScanNode::subscriptionListenerThreadLoop()
           "Got a subscriber to laserscan, starting pointcloud subscriber");
         rclcpp::SensorDataQoS qos;
         qos.keep_last(input_queue_size_);
-        sub_.subscribe(this, "~/input/pointcloud", qos.get_rmw_qos_profile());
+        sub_.subscribe(this, "~/input/pointcloud", to_message_filters_qos(qos));
       }
     } else if (sub_.getSubscriber()) {
       RCLCPP_INFO(
