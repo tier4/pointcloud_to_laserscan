@@ -46,6 +46,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <utility>
 
 #include "sensor_msgs/point_cloud2_iterator.hpp"
@@ -54,7 +55,24 @@
 #else
 #include "tf2_sensor_msgs/tf2_sensor_msgs.hpp"
 #endif
-#include "tf2_ros/create_timer_ros.h"
+#include "tf2_ros/create_timer_ros.hpp"
+
+namespace
+{
+// message_filters::Subscriber::subscribe() takes only rmw_qos_profile_t on Humble and Jazzy, and
+// only rclcpp::QoS on Lyrical.
+template<typename SubscriberT>
+void subscribe_with_qos(
+  SubscriberT & subscriber, rclcpp::Node * node, const std::string & topic, const rclcpp::QoS & qos)
+{
+  auto accepts_qos = [](auto & s) -> decltype(s.subscribe(node, topic, qos)) {};
+  if constexpr (std::is_invocable_v<decltype(accepts_qos), SubscriberT &>) {
+    subscriber.subscribe(node, topic, qos);
+  } else {
+    subscriber.subscribe(node, topic, qos.get_rmw_qos_profile());
+  }
+}
+}  // namespace
 
 namespace pointcloud_to_laserscan
 {
@@ -115,7 +133,7 @@ void LaserScanToPointCloudNode::subscriptionListenerThreadLoop()
           "Got a subscriber to pointcloud, starting laserscan subscriber");
         rclcpp::SensorDataQoS qos;
         qos.keep_last(input_queue_size_);
-        sub_.subscribe(this, "scan_in", qos.get_rmw_qos_profile());
+        subscribe_with_qos(sub_, this, "scan_in", qos);
       }
     } else if (sub_.getSubscriber()) {
       RCLCPP_INFO(
